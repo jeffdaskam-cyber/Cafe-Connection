@@ -19,15 +19,23 @@ import { updateProfile } from "firebase/auth";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { subscribeDashboardPrefs, saveDashboardPrefs } from "../firebase.js";
 import { auth, db } from "../firebase.js";
+import { DESIGN_PREVIEW } from "../config/designPreview.js";
+import { defaultPrefs } from "../registries/widgetRegistry.js";
+
+// Design preview: every widget on, wizard already done, nothing read or saved.
+function previewPrefs() {
+  const base = defaultPrefs();
+  return { ...base, setupDone: true, widgets: base.widgets.map(w => ({ ...w, enabled: true })) };
+}
 
 export function useDashboardPrefs() {
   const { user } = useAuth();
-  const [prefs,   setPrefs]   = useState(undefined); // undefined = still loading
+  const [prefs,   setPrefs]   = useState(DESIGN_PREVIEW ? previewPrefs : undefined); // undefined = still loading
   const [saving,  setSaving]  = useState(false);
   const [saveErr, setSaveErr] = useState(null);
 
   useEffect(() => {
-    if (!user?.uid) return;
+    if (DESIGN_PREVIEW || !user?.uid) return;
     setPrefs(undefined);
     const unsub = subscribeDashboardPrefs(user.uid, (data) => {
       setPrefs(data); // null if doc doesn't exist
@@ -37,6 +45,10 @@ export function useDashboardPrefs() {
 
   async function savePrefs(data) {
     if (!user?.uid) return;
+    if (DESIGN_PREVIEW) {
+      setPrefs(prev => ({ ...(prev ?? {}), ...data }));
+      return;
+    }
     setSaving(true);
     setSaveErr(null);
     try {
