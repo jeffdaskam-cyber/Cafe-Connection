@@ -5,6 +5,7 @@ import {
   collection, query, where, getDocs, limit,
 } from "firebase/firestore";
 import { auth, db } from "../firebase.js";
+import { DESIGN_PREVIEW, PREVIEW_USER } from "../config/designPreview.js";
 
 const AuthContext = createContext(null);
 
@@ -21,10 +22,12 @@ const AuthContext = createContext(null);
  */
 export function AuthProvider({ children, selfProvisionRole = null }) {
   // undefined = still initializing, null = no user, object = signed in
-  const [user, setUser]           = useState(undefined);
+  // In design preview a stand-in user skips sign-in (see config/designPreview.js).
+  const [user, setUser]           = useState(DESIGN_PREVIEW ? PREVIEW_USER : undefined);
   const [authError, setAuthError] = useState("");
 
   useEffect(() => {
+    if (DESIGN_PREVIEW) return undefined;
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
         setUser(null);
@@ -197,6 +200,7 @@ export function AuthProvider({ children, selfProvisionRole = null }) {
   }, []);
 
   function logout() {
+    if (DESIGN_PREVIEW) return Promise.resolve();
     setAuthError("");
     return signOut(auth);
   }

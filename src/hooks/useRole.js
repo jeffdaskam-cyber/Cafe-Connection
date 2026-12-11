@@ -3,13 +3,15 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase.js";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { ALL_ROLES, REQUESTER_ROLE } from "../utils/permissions.js";
+import { DESIGN_PREVIEW, PREVIEW_ROLE } from "../config/designPreview.js";
 
 export function useRole() {
   const { user } = useAuth();
-  const [role, setRole] = useState(null);
-  const [roleLoading, setRoleLoading] = useState(true);
+  const [role, setRole] = useState(DESIGN_PREVIEW ? PREVIEW_ROLE : null);
+  const [roleLoading, setRoleLoading] = useState(!DESIGN_PREVIEW);
 
   useEffect(() => {
+    if (DESIGN_PREVIEW) return undefined;
     if (!user) {
       setRole(null);
       setRoleLoading(false);
