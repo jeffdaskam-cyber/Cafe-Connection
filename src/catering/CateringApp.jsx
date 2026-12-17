@@ -16,7 +16,8 @@ import { hasDraft } from "./formState.js";
 import IntakeForm from "./IntakeForm.jsx";
 import MyRequests from "./MyRequests.jsx";
 import { Banner } from "./ui.jsx";
-import { Icon, MountainRange } from "./artwork.jsx";
+import { Icon } from "./artwork.jsx";
+import bannerPhoto from "./assets/flatirons-winter.webp";
 
 export default function CateringApp() {
   return (
@@ -214,7 +215,7 @@ function SideNav({ narrow, active, onSelect, onSignOut }) {
   );
 }
 
-/** Greeting card with today's date and a mountain range fading in from the right. */
+/** Greeting card with today's date and a Flatirons photo fading in from the right. */
 function WelcomeBanner({ user }) {
   const name = user.displayName || user.email;
   const today = new Date().toLocaleDateString("en-US", {
@@ -234,7 +235,10 @@ function WelcomeBanner({ user }) {
         WebkitMaskImage: "linear-gradient(90deg, transparent 0%, #000 38%)",
         maskImage: "linear-gradient(90deg, transparent 0%, #000 38%)",
       }}>
-        <MountainRange style={{ width: "100%", height: "100%" }} />
+        <img src={bannerPhoto} alt="" style={{
+          display: "block", width: "100%", height: "100%",
+          objectFit: "cover", objectPosition: "center 45%",
+        }} />
       </div>
 
       <div style={{ position: "relative", padding: "16px 22px 14px" }}>

@@ -1,6 +1,5 @@
 /**
- * artwork.jsx — the requester shell's icons and the welcome banner's mountain
- * range. Inline SVG so the catering chunk ships no image files.
+ * artwork.jsx — the requester shell's icons, as inline SVG.
  */
 
 /** Line icons on a 24×24 grid, stroked in currentColor. */
@@ -66,72 +65,6 @@ export function Icon({ name, size = 20, strokeWidth = 1.8, style }) {
       strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"
       aria-hidden="true" focusable="false" style={{ flexShrink: 0, ...style }}>
       {ICON_PATHS[name]}
-    </svg>
-  );
-}
-
-// ── Mountain range ──────────────────────────────────────────────────────────
-// Each ridge is built from a fixed seed (peaks, then midpoint displacement), so the art
-// is identical on every render. Ridges are filled with a top-down gradient:
-// white on the high peaks (snow), steel blue on the slopes, deep blue below.
-
-function ridgePath(seed, { width, height, base, amp, peaks }) {
-  let s = seed;
-  const rand = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-  // Alternating peaks and saddles give the range its big shape…
-  let ys = [];
-  for (let i = 0; i <= peaks * 2; i++) {
-    ys.push(i % 2 === 0
-      ? base - amp * (0.15 + rand() * 0.3)
-      : base - amp * (0.45 + rand() * 0.55));
-  }
-  // …then a few rounds of midpoint displacement add crags along each slope.
-  let spread = amp * 0.22;
-  for (let l = 0; l < 4; l++) {
-    const next = [];
-    for (let i = 0; i < ys.length - 1; i++) {
-      next.push(ys[i], (ys[i] + ys[i + 1]) / 2 + (rand() - 0.5) * spread);
-    }
-    next.push(ys[ys.length - 1]);
-    ys = next;
-    spread *= 0.6;
-  }
-  const step = width / (ys.length - 1);
-  const pts = ys.map((y, i) => `${(i * step).toFixed(1)},${Math.min(height, y).toFixed(1)}`);
-  return `M0,${height} L${pts.join(" L")} L${width},${height} Z`;
-}
-
-const RIDGES = [
-  { seed: 7,  base: 70,  amp: 58, peaks: 7,  stops: ["#F7FAFD", "#B9CFE4", "#7D9FC4"], opacity: 0.85 },
-  { seed: 19, base: 96,  amp: 62, peaks: 5,  stops: ["#FFFFFF", "#9DBAD8", "#3F6E9F"], opacity: 1 },
-  { seed: 41, base: 116, amp: 40, peaks: 9,  stops: ["#EEF4FA", "#5F8AB7", "#1E4A80"], opacity: 1 },
-];
-
-export function MountainRange({ style }) {
-  const width = 900;
-  const height = 110;
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMaxYMax slice"
-      aria-hidden="true" focusable="false" style={{ display: "block", ...style }}>
-      <defs>
-        <linearGradient id="cc-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#BFD8EE" />
-          <stop offset="1" stopColor="#EAF2F9" />
-        </linearGradient>
-        {RIDGES.map((r, i) => (
-          <linearGradient key={i} id={`cc-ridge-${i}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={r.stops[0]} />
-            <stop offset="0.22" stopColor={r.stops[0]} />
-            <stop offset="0.5" stopColor={r.stops[1]} />
-            <stop offset="1" stopColor={r.stops[2]} />
-          </linearGradient>
-        ))}
-      </defs>
-      <rect width={width} height={height} fill="url(#cc-sky)" />
-      {RIDGES.map((r, i) => (
-        <path key={i} d={ridgePath(r.seed, { width, height, base: r.base, amp: r.amp, peaks: r.peaks })}
-          fill={`url(#cc-ridge-${i})`} opacity={r.opacity} />
-      ))}
     </svg>
   );
 }
