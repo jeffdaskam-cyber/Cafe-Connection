@@ -7,13 +7,17 @@
 import { useEffect, useState } from "react";
 
 import { COLORS, FONT, RADIUS } from "../theme.js";
-import { REQUEST_STATUS } from "./schema.js";
+import { BUILDING_CAMPUS, LIFECYCLE_STATUS, REQUEST_STATUS } from "./schema.js";
 import {
   fetchBookedRooms, fetchScheduleDays, subscribeMyRequests,
 } from "./data.js";
-import { formatEventDate, formatEventDateRange } from "./dates.js";
+import { formatEventDate } from "./dates.js";
 import { eventToForm } from "./formState.js";
-import { Banner, Button, Card, EmptyState, SectionTitle, StatusBadge } from "./ui.jsx";
+import { Banner, Button, EmptyState } from "./ui.jsx";
+import { Icon } from "./artwork.jsx";
+import {
+  formatShortDateRange, formatTime12Upper, formatWeekdayShort, isHistoryRequest, todayISO,
+} from "./requestViews.js";
 
 const JUST_DONE_BANNER = {
   submitted: {
@@ -46,10 +50,24 @@ function fmtTime12(t) {
   return `${hour12}:${String(Number.isNaN(m) ? 0 : m).padStart(2, "0")} ${period}`;
 }
 
-export default function MyRequests({ user, onNewRequest, onEdit, justDone }) {
+const SECTION_COPY = {
+  current: {
+    title: "My Requests",
+    subtitle: "Track and manage your catering and event requests.",
+    empty: "When you submit a catering request it will appear here, along with its status.",
+  },
+  history: {
+    title: "Event History",
+    subtitle: "Past, closed, and cancelled catering and event requests.",
+    empty: "Requests move here once their event has passed or been closed out.",
+  },
+};
+
+export default function MyRequests({ user, section = "current", onNewRequest, onEdit, justDone }) {
   const [requests, setRequests] = useState(null);
   const [error, setError] = useState("");
-  const [expandedId, setExpandedId] = useState(justDone?.id || null);
+  const [expandedId, setExpandedId] = useState(justDone?.id ?? undefined);
+  const copy = SECTION_COPY[section] ?? SECTION_COPY.current;
 
   useEffect(() => {
     const unsub = subscribeMyRequests(
@@ -64,30 +82,75 @@ export default function MyRequests({ user, onNewRequest, onEdit, justDone }) {
     return unsub;
   }, [user.uid]);
 
-  if (error) return <Banner tone="error" title="Couldn't load requests">{error}</Banner>;
+  // Open the first request by default so the summary is visible at a glance,
+  // unless the user has just saved one, which opens instead.
+  const today = todayISO();
+  const visible = (requests || []).filter((r) =>
+    section === "history" ? isHistoryRequest(r, today) : !isHistoryRequest(r, today));
+  const openId = expandedId === undefined ? visible[0]?.id ?? null : expandedId;
 
-  if (requests === null) {
-    return <Card><div style={{ color: COLORS.TEXT_MUTED, fontSize: 13 }}>Loading your requests…</div></Card>;
-  }
-
-  if (requests.length === 0) {
-    return (
-      <Card>
-        <EmptyState title="No requests yet">
-          When you submit a catering request it will appear here, along with its status.
+  let body;
+  if (error) {
+    body = <Banner tone="error" title="Couldn't load requests">{error}</Banner>;
+  } else if (requests === null) {
+    body = <div style={{ color: COLORS.TEXT_MUTED, fontSize: 13, padding: "8px 2px" }}>Loading your requests…</div>;
+  } else if (visible.length === 0) {
+    body = (
+      <EmptyState title={section === "history" ? "No past events yet" : "No requests yet"}>
+        {copy.empty}
+        {section === "current" && (
           <div style={{ marginTop: 20 }}>
             <Button onClick={onNewRequest}>Start a request</Button>
           </div>
-        </EmptyState>
-      </Card>
+        )}
+      </EmptyState>
+    );
+  } else {
+    body = (
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        {visible.map((req) => (
+          <RequestRow key={req.id} request={req} onEdit={onEdit}
+            expanded={openId === req.id}
+            onToggle={() => setExpandedId(openId === req.id ? null : req.id)} />
+        ))}
+      </div>
     );
   }
 
   return (
-    <>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <SectionTitle style={{ marginBottom: 0 }}>My requests</SectionTitle>
-        <Button onClick={onNewRequest}>+ New request</Button>
+    <section style={{
+      background: "rgba(255,255,255,0.72)",
+      border: `1px solid ${CARD_BORDER}`, borderRadius: 8,
+      boxShadow: "0 1px 3px rgba(1,24,55,0.06)",
+      padding: "clamp(14px, 2vw, 20px) clamp(12px, 2vw, 18px)",
+    }}>
+      <div style={{
+        display: "flex", justifyContent: "space-between", alignItems: "flex-start",
+        gap: 16, flexWrap: "wrap", marginBottom: 18,
+      }}>
+        <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
+          <span style={{ color: NAVY, marginTop: 2 }}>
+            <Icon name={section === "history" ? "history" : "calendar"} size={34} strokeWidth={1.7} />
+          </span>
+          <div>
+            <h2 style={{ fontSize: 20, fontWeight: 700, color: NAVY, lineHeight: 1.3, margin: 0 }}>
+              {copy.title}
+            </h2>
+            <div style={{ fontSize: 12.5, color: COLORS.TEXT_SECONDARY, marginTop: 2 }}>
+              {copy.subtitle}
+            </div>
+          </div>
+        </div>
+        {section === "current" && (
+          <Button onClick={onNewRequest} style={{
+            display: "inline-flex", alignItems: "center", gap: 8,
+            padding: "10px 24px", fontSize: 13, borderRadius: 4,
+            boxShadow: "0 1px 2px rgba(0,129,143,0.3)",
+          }}>
+            <Icon name="plus" size={18} strokeWidth={2} />
+            New Request
+          </Button>
+        )}
       </div>
 
       {justDone && JUST_DONE_BANNER[justDone.kind] && (
@@ -96,51 +159,195 @@ export default function MyRequests({ user, onNewRequest, onEdit, justDone }) {
         </Banner>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {requests.map((req) => (
-          <RequestRow key={req.id} request={req} onEdit={onEdit}
-            expanded={expandedId === req.id}
-            onToggle={() => setExpandedId(expandedId === req.id ? null : req.id)} />
-        ))}
-      </div>
-    </>
+      {body}
+    </section>
   );
 }
 
-function RequestRow({ request, expanded, onToggle, onEdit }) {
+const NAVY = "#0D3270";
+const CARD_BORDER = "#D6E3EE";
+
+// The status pill on each request card. A closed-out event reads "Closed"
+// whatever its approval state was.
+const PILL_STYLES = {
+  [REQUEST_STATUS.DRAFT]:     { label: "Draft",     icon: "pencil", bg: "#ECEFF3", fg: "#4A5B6E", dot: "#7C8B9C" },
+  [REQUEST_STATUS.SUBMITTED]: { label: "Submitted", icon: "clock",  bg: "#FDF1DC", fg: "#8A5A00", dot: COLORS.WARNING },
+  [REQUEST_STATUS.CONFIRMED]: { label: "Confirmed", icon: "check",  bg: "#DDF3E8", fg: "#17603F", dot: COLORS.SUCCESS },
+  [REQUEST_STATUS.CANCELLED]: { label: "Cancelled", icon: "x",      bg: "#F8E1DE", fg: "#8E2A20", dot: COLORS.ERROR },
+  closed:                     { label: "Closed",    icon: "x",      bg: "#E3E8EE", fg: "#3A4B5E", dot: "#3A4B5E" },
+};
+
+function StatusPill({ requestStatus, lifecycleStatus }) {
+  const s = lifecycleStatus === LIFECYCLE_STATUS.CLOSED
+    ? PILL_STYLES.closed
+    : PILL_STYLES[requestStatus] ?? PILL_STYLES[REQUEST_STATUS.SUBMITTED];
   return (
-    <Card style={{ padding: 0, overflow: "hidden" }}>
+    <span style={{
+      display: "inline-flex", alignItems: "center", gap: 7,
+      background: s.bg, color: s.fg, borderRadius: 4,
+      padding: "4px 12px 4px 8px", fontSize: 11, fontWeight: 600, whiteSpace: "nowrap",
+    }}>
+      <span style={{
+        width: 16, height: 16, borderRadius: "50%", background: s.dot, color: "#FFFFFF",
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <Icon name={s.icon} size={14} strokeWidth={2.6} />
+      </span>
+      {s.label}
+    </span>
+  );
+}
+
+/** "Center Green" → "UCAR Center Green Campus". */
+function campusLabel(request) {
+  const campus = request.campus || BUILDING_CAMPUS[request.buildingId];
+  return campus ? `UCAR ${campus} Campus` : "";
+}
+
+function locationLabel(request) {
+  return request.primaryRoomId || (request.roomIds || [])[0] || request.buildingId || "";
+}
+
+function RequestRow({ request, expanded, onToggle, onEdit }) {
+  const dateLabel = formatShortDateRange(request.startDate, request.endDate) || "No dates set";
+  const location = locationLabel(request);
+
+  return (
+    <article style={{
+      background: "rgba(255,255,255,0.85)",
+      border: `1px solid ${CARD_BORDER}`, borderRadius: 6,
+      boxShadow: "0 1px 2px rgba(1,24,55,0.05)",
+      overflow: "hidden",
+    }}>
       <button onClick={onToggle} aria-expanded={expanded} style={{
         width: "100%", textAlign: "left", background: "none", border: "none",
-        padding: 20, cursor: "pointer", fontFamily: FONT.FAMILY,
-        display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16,
+        padding: "16px 18px 14px", cursor: "pointer", fontFamily: FONT.FAMILY,
+        display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16,
       }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{
-            fontSize: FONT.SIZE_SM, fontWeight: FONT.WEIGHT_BOLD,
-            color: COLORS.TEXT_PRIMARY, marginBottom: 4,
-            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-          }}>
-            {request.eventName || "Untitled event"}
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 15, fontWeight: 700, color: NAVY }}>
+              {request.eventName || "Untitled event"}
+            </span>
+            <StatusPill requestStatus={request.requestStatus} lifecycleStatus={request.lifecycleStatus} />
           </div>
-          <div style={{ fontSize: 12, color: COLORS.TEXT_MUTED }}>
-            {[
-              // Left blank when unset so the "No dates set" fallback below still applies.
-              (request.startDate || request.endDate)
-                ? formatEventDateRange(request.startDate, request.endDate) : null,
-              request.expectedAttendance ? `${request.expectedAttendance} guests` : null,
-              request.buildingId,
-            ].filter(Boolean).join(" · ") || "No dates set"}
-          </div>
+
+          {!expanded && (
+            <div style={{
+              display: "flex", alignItems: "center", gap: "8px 28px", flexWrap: "wrap",
+              marginTop: 12, fontSize: 12, color: COLORS.TEXT_SECONDARY,
+            }}>
+              <InlineFact icon="calendarPlus">{dateLabel}</InlineFact>
+              {request.expectedAttendance ? (
+                <InlineFact icon="guests">{request.expectedAttendance} guests</InlineFact>
+              ) : null}
+              {location && <InlineFact icon="location">{location}</InlineFact>}
+            </div>
+          )}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
-          <StatusBadge requestStatus={request.requestStatus} lifecycleStatus={request.lifecycleStatus} />
-          <span style={{ color: COLORS.TEXT_MUTED, fontSize: 12 }}>{expanded ? "▲" : "▼"}</span>
-        </div>
+        <span style={{ color: NAVY, paddingTop: 2 }}>
+          <Icon name={expanded ? "chevronUp" : "chevronDown"} size={22} strokeWidth={2} />
+        </span>
       </button>
 
-      {expanded && <RequestDetail request={request} onEdit={onEdit} />}
-    </Card>
+      {expanded && <RequestSummary request={request} onEdit={onEdit} />}
+    </article>
+  );
+}
+
+function InlineFact({ icon, children }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 10, color: NAVY }}>
+      <Icon name={icon} size={20} />
+      <span style={{ color: COLORS.TEXT_SECONDARY }}>{children}</span>
+    </span>
+  );
+}
+
+/**
+ * The open card: four facts across the top, the event description, and a
+ * "View Details" toggle that reveals the full record and the edit button.
+ */
+function RequestSummary({ request, onEdit }) {
+  const [showDetails, setShowDetails] = useState(false);
+  const [firstDay, setFirstDay] = useState(null);
+
+  // The card's time range comes from the first schedule day.
+  useEffect(() => {
+    let live = true;
+    fetchScheduleDays(request.id)
+      .then((days) => { if (live) setFirstDay(days[0] || null); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [request.id]);
+
+  const start = firstDay?.startTime || request.startTime;
+  const end = firstDay?.endTime;
+  const times = [formatTime12Upper(start), formatTime12Upper(end)].filter(Boolean).join(" – ");
+  const weekday = formatWeekdayShort(request.startDate);
+  const dateSub = [weekday, times].filter(Boolean).join(", ");
+  const description = [request.specialRequests, request.setupNotes].filter(Boolean).join("\n\n");
+
+  return (
+    <div style={{ padding: "0 18px 18px" }}>
+      <div style={{
+        display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+        borderTop: `1px solid ${CARD_BORDER}`, padding: "16px 0 18px",
+        rowGap: 14,
+      }}>
+        <Fact icon="calendarPlus" label="Date"
+          value={formatShortDateRange(request.startDate, request.endDate) || "No dates set"}
+          sub={dateSub} />
+        <Fact icon="guests" label="Guest Count"
+          value={request.expectedAttendance || "—"} sub={request.expectedAttendance ? "Expected" : ""} />
+        <Fact icon="location" label="Location"
+          value={locationLabel(request) || "—"} sub={campusLabel(request)} />
+        <Fact icon="document" label="Request Type"
+          value={request.needsCatering === false ? "Event" : "Catering"}
+          sub={request.organization || ""} last />
+      </div>
+
+      <div style={{
+        background: "#E9F2F8", borderRadius: 4, padding: "14px 16px",
+        display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16,
+        flexWrap: "wrap",
+      }}>
+        <div style={{ minWidth: 0, flex: "1 1 320px" }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.TEXT_PRIMARY, marginBottom: 6 }}>
+            Event Details
+          </div>
+          <div style={{ fontSize: 12.5, color: "#3C6E98", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+            {description || "No additional details yet."}
+          </div>
+        </div>
+        <button onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails} style={{
+          background: "#FFFFFF", border: `1px solid ${COLORS.AQUA_BORDER}`, borderRadius: 4,
+          padding: "6px 14px", cursor: "pointer", fontFamily: FONT.FAMILY,
+          fontSize: 12, fontWeight: 500, color: NAVY, whiteSpace: "nowrap",
+        }}>
+          {showDetails ? "Hide Details" : "View Details"}
+        </button>
+      </div>
+
+      {showDetails && <RequestDetail request={request} onEdit={onEdit} />}
+    </div>
+  );
+}
+
+function Fact({ icon, label, value, sub, last }) {
+  return (
+    <div style={{
+      display: "flex", gap: 14, alignItems: "flex-start",
+      padding: "0 18px 0 8px",
+      borderRight: last ? "none" : `1px solid ${CARD_BORDER}`,
+    }}>
+      <span style={{ color: NAVY, marginTop: 2 }}><Icon name={icon} size={24} /></span>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 10.5, color: COLORS.TEXT_SECONDARY }}>{label}</div>
+        <div style={{ fontSize: 14, fontWeight: 700, color: COLORS.TEXT_PRIMARY, lineHeight: 1.5 }}>{value}</div>
+        {sub && <div style={{ fontSize: 10.5, color: COLORS.TEXT_MUTED }}>{sub}</div>}
+      </div>
+    </div>
   );
 }
 
@@ -166,7 +373,7 @@ function RequestDetail({ request, onEdit }) {
   });
 
   return (
-    <div style={{ padding: "0 20px 20px", borderTop: `1px solid ${COLORS.BORDER}` }}>
+    <div style={{ paddingTop: 4 }}>
       <div style={{
         display: "flex", justifyContent: "flex-end", alignItems: "center",
         gap: 12, padding: "14px 0 0",
